@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Private planning notes, agent instructions and photos of the real cabinet: stay local, never pushed
+CONCEPT.md
+CLAUDE.md
+.claude/
+docs/private/
+
+# Secrets and local app data: never pushed
+.env
+.env.*
+*.key
+*.pem
+*.db
+*.db-*
+*.sqlite*
+ai_settings.json
+options.json
+/data/
+/media/
+*backup*.zip

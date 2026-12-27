@@ -1,0 +1,11 @@
+configuration:
+  ai_task_entity:
+    name: KI-Task-Entität
+    description: >-
+      KI-Task-Entität von Home Assistant für Etiketten, Profile, 3D-Flaschen und Whiskyvorschläge,
+      z. B. ai_task.claude_ai_task. Leer lassen, wenn es nur eine KI-Task-Entität gibt.
+  ai_daily_limit:
+    name: KI-Tageslimit
+    description: >-
+      Höchstzahl KI-Aufrufe pro Tag (Etiketten, Profile, 3D-Flaschen, Schrank ab Foto, Vorschläge,
+      Systemcheck). Danach funktioniert die App ohne KI weiter. 0 schaltet die KI aus.
