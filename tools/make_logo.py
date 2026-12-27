@@ -1,6 +1,6 @@
-# Usage: uv run --with pillow python tools/make_logo.py whiskey_cellar   (macOS: uses the Georgia font)
+# Usage: uv run --with pillow python tools/make_logo.py whisky_cellar   (macOS: uses the Georgia font)
 # Draws icon.png (128x128) and logo.png (250x100) for the Home Assistant app store: a tumbler of
-# whiskey with a bottle behind it, cream and amber on dark brown. Drawn large, scaled down.
+# whisky with a bottle behind it, cream and amber on dark brown. Drawn large, scaled down.
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -21,7 +21,7 @@ def bottle(d, u):
     d.rectangle(box(5.0, 12.2, 13.2, 17.2), fill=CREAM)
 
 def glass(d, u):
-    """A tumbler in front: a dark gap around it, cream glass, amber whiskey."""
+    """A tumbler in front: a dark gap around it, cream glass, amber whisky."""
     shape = lambda grow: [(int(x * u), int(y * u)) for x, y in (
         (10.2 - grow, 11.6 - grow), (20.2 + grow, 11.6 - grow), (19.2 + grow, 21 + grow), (11.2 - grow, 21 + grow))]
     d.polygon(shape(0.6), fill=PEAT)
@@ -50,6 +50,6 @@ d = ImageDraw.Draw(logo)
 title = ImageFont.truetype("/System/Library/Fonts/Supplemental/Georgia Bold.ttf", 22 * k)
 sub = ImageFont.truetype("/System/Library/Fonts/Supplemental/Georgia.ttf", 15 * k)
 d.text((95 * k, 26 * k), "Whiskykeller", font=title, fill=(196, 118, 44))  # readable on light and dark
-d.text((96 * k, 57 * k), "Whiskey Cellar", font=sub, fill=(140, 128, 120))
+d.text((96 * k, 57 * k), "Whisky Cellar", font=sub, fill=(140, 128, 120))
 logo.resize((W, H), Image.LANCZOS).save(OUT / "logo.png", optimize=True)
 print("ok")

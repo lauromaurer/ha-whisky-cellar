@@ -1,0 +1,29 @@
+# https://contributors.home-assistant.io/apps/reference/configuration/
+name: "Whiskykeller / Whisky Cellar"
+version: "0.1.0b2"
+slug: whisky_cellar
+description: "Whisky inventory with 3D bottles, fill levels, tastings and AI whisky suggestions"
+url: "https://github.com/lauromaurer/ha-whisky-cellar"
+arch:
+  - aarch64
+  - amd64
+# Prebuilt multi-arch image from GitHub Actions; the tag is always `version`.
+image: "ghcr.io/lauromaurer/whisky-cellar"
+init: false
+ingress: true
+panel_icon: mdi:bottle-tonic
+panel_title: Whiskykeller
+# Every family member's HA user may open the panel, not only admins.
+panel_admin: false
+# Lets the app call Home Assistant's REST API (ai_task.generate_data, linked climate sensors).
+homeassistant_api: true
+map:
+  # Photos go to /media so HA can attach them to AI tasks.
+  - type: media
+    read_only: false
+options:
+  ai_task_entity: ""
+  ai_daily_limit: 30
+schema:
+  ai_task_entity: "str?"
+  ai_daily_limit: "int(0,500)"

@@ -1,5 +1,5 @@
 # Builds the app image for aarch64 (Raspberry Pi) and amd64 and publishes
-# ghcr.io/lauromaurer/whiskey-cellar:<version>. Adapted from
+# ghcr.io/lauromaurer/whisky-cellar:<version>. Adapted from
 # https://github.com/home-assistant/apps-example (single app, no change detection needed).
 name: Builder
 
@@ -8,18 +8,18 @@ on:
     branches:
       - main
     paths:
-      - "whiskey_cellar/**"
+      - "whisky_cellar/**"
       - ".github/workflows/builder.yaml"
   pull_request:
     paths:
-      - "whiskey_cellar/**"
+      - "whisky_cellar/**"
       - ".github/workflows/builder.yaml"
 
 permissions:
   contents: read
 
 env:
-  APP: whiskey_cellar
+  APP: whisky_cellar
 
 jobs:
   prepare:
@@ -97,7 +97,7 @@ jobs:
             io.hass.type=app
             io.hass.name=${{ needs.prepare.outputs.name }}
             io.hass.description=${{ needs.prepare.outputs.description }}
-            io.hass.url=https://github.com/lauromaurer/ha-whiskey-cellar
+            io.hass.url=https://github.com/lauromaurer/ha-whisky-cellar
           push: ${{ github.event_name == 'push' }}
           version: ${{ needs.prepare.outputs.version }}
 

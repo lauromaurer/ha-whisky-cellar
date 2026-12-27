@@ -1,0 +1,11 @@
+configuration:
+  ai_task_entity:
+    name: AI Task entity
+    description: >-
+      Home Assistant AI Task entity used for label reading, profiles, 3D looks and whisky
+      suggestions, e.g. ai_task.claude_ai_task. Leave empty if there is only one AI Task entity.
+  ai_daily_limit:
+    name: Daily AI limit
+    description: >-
+      Maximum number of AI calls per day (label reading, profiles, 3D looks, cabinet from photo,
+      suggestions, system check). When reached, the app keeps working without AI. 0 turns AI off.

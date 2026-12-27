@@ -1,0 +1,122 @@
+:root {
+  --bg: #f7f3ec;
+  --surface: #ffffff;
+  --text: #2b211a;
+  --muted: #75675b;
+  --border: #e6dccf;
+  --whisky: #96500f;
+  --whisky-soft: #f8e8d0;
+  --whisky-contrast: #ffffff;
+  --ok: #2f7d4f;
+  --fail: #b3261e;
+  --skipped: #8a7f76;
+  /* Wood of cabinets and shelves. */
+  --wood: #a77b4f;
+  /* Whisky types (see GLOSSARY.md: Typ / Type). */
+  --type-single-malt: #d9952a;
+  --type-blended-malt: #4c9c70;
+  --type-blend: #5a88cf;
+  --type-bourbon: #b5402a;
+  --type-rye: #9660b8;
+  --type-other: #92887d;
+  /* The same hues for charts: deep enough for thin marks, and distinct for colour-blind readers. */
+  --chart-single-malt: #c4820f;
+  --chart-blended-malt: #12805f;
+  --chart-blend: #3a6fc4;
+  --chart-bourbon: #b5402a;
+  --chart-rye: #8a4bb0;
+  --chart-other: #948a80;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17110d;
+    --surface: #251c16;
+    --text: #f3eae1;
+    --muted: #b0a093;
+    --border: #41342a;
+    --whisky: #e0a04e;
+    --whisky-soft: #402c18;
+    --whisky-contrast: #1d130c;
+    --ok: #6cc28f;
+    --fail: #f2847b;
+    --skipped: #a0948a;
+    --type-bourbon: #cb5238;
+    --chart-single-malt: #cc8e2a;
+    --chart-blended-malt: #1f9a76;
+    --chart-blend: #5b8be0;
+    --chart-bourbon: #d25c42;
+    --chart-rye: #ab70cc;
+    --chart-other: #8f857b;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+}
+
+.muted { color: var(--muted); margin: 0; }
+.error { color: var(--fail); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+}
+
+/* Buttons and button-looking links: at least 48px high for touch. */
+button, .button {
+  font: inherit;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 18px;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid var(--whisky); outline-offset: 2px; }
+.primary { background: var(--whisky); border-color: var(--whisky); color: var(--whisky-contrast); font-weight: 600; }
+.wide { width: 100%; }
+.danger { background: var(--fail); border-color: var(--fail); color: #fff; font-weight: 600; }
+.quiet-danger { color: var(--fail); background: transparent; }
+.link { border: 0; background: none; color: var(--whisky); text-decoration: underline; min-height: 0; padding: 0; }
+
+/* Form fields: 16px+ text so iOS Safari does not zoom in. */
+label, legend { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 6px; }
+input, textarea, select {
+  font: inherit;
+  font-size: max(1rem, 16px);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 14px;
+  min-height: 48px;
+  width: 100%;
+}
+textarea { padding: 12px 14px; resize: vertical; }
+input:user-invalid, textarea:user-invalid { border-color: var(--fail); }

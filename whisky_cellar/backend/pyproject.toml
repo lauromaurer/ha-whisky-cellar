@@ -1,0 +1,35 @@
+[project]
+name = "whisky-cellar"
+version = "0.1.0"
+description = "Backend of the Whisky Cellar Home Assistant app"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "httpx>=0.28",
+    "anthropic>=1",
+    "websockets>=15",
+    "httpx2>=2.16",
+    "openpyxl>=3.1.5",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "mypy>=1.13",
+    "types-openpyxl>=3.1.5.20261122",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+packages = ["app", "tests"]
