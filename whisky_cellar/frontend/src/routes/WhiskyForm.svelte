@@ -127,7 +127,7 @@
           profile,
         );
         // The AI builds its 3D bottle in the background; without it the usual shape is shown.
-        if (saved.label_url && ai.enabled) api.requestLook(saved.id).catch(() => {});
+        if (ai.enabled) api.requestLook(saved.id).catch(() => {});
       }
     } catch {
       failed = true;

@@ -1,7 +1,7 @@
 // The 3D view of a single bottle. Loaded by Bottle3D.svelte with a dynamic import.
 import { AmbientLight, CanvasTexture, DirectionalLight, Mesh, MeshBasicMaterial, PlaneGeometry } from "three";
-import type { BottleLook, Crop } from "./api";
-import { paperLabel, photoLabel } from "./bottleLabel";
+import { skinUrl, type BottleLook, type Crop } from "./api";
+import { paperLabel, photoLabel, skinTexture } from "./bottleLabel";
 import type { LabelText } from "./labelText";
 import { BottleMesh, type Side } from "./bottleMesh";
 import { Stage } from "./bottleStage";
@@ -33,6 +33,7 @@ export class BottleScene {
   private bottle: BottleMesh | null = null;
   private readonly textures: Partial<Record<Side, CanvasTexture>> = {};
   private readonly wanted: Partial<Record<Side, string>> = {};
+  private skin: { name: string; texture: CanvasTexture } | null = null;
   private fraction = 1;
   private turn: number;
   private spin = 0;
@@ -60,8 +61,28 @@ export class BottleScene {
     this.bottle?.dispose();
     this.bottle = new BottleMesh(look, 72);
     this.stage.scene.add(this.bottle.group);
+    void this.dress(this.bottle);
     this.shadow.scale.setScalar(look.body_width * 1.55);
     this.stage.look({ middle: 0.475, height: 1.12, width: look.body_width + 0.12, eye: 0.78 });
+    this.stage.invalidate();
+  }
+
+  /** Put on the product picture; if it cannot be loaded, the drawn bottle stays. */
+  private async dress(bottle: BottleMesh): Promise<void> {
+    const { model } = bottle.look;
+    if (!model) return;
+    if (this.skin?.name !== model.skin) {
+      let texture: CanvasTexture;
+      try {
+        texture = await skinTexture(skinUrl(model));
+      } catch {
+        return;
+      }
+      if (this.gone || this.bottle !== bottle) return texture.dispose();
+      this.skin?.texture.dispose();
+      this.skin = { name: model.skin, texture };
+    }
+    bottle.setSkin(this.skin.texture);
     this.stage.invalidate();
   }
 
@@ -112,6 +133,7 @@ export class BottleScene {
     this.gone = true;
     this.bottle?.dispose();
     for (const texture of Object.values(this.textures)) texture.dispose();
+    this.skin?.texture.dispose();
     this.shadow.material.map?.dispose();
     this.shadow.material.dispose();
     this.shadow.geometry.dispose();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ai } from "./aiStatus.svelte";
-  import { api, type BottleLook, type Crop, type WhiskyDetail } from "./api";
+  import { api, ApiError, type BottleLook, type Crop, type WhiskyDetail } from "./api";
   import Bottle3D from "./Bottle3D.svelte";
   import { DEFAULT_LOOKS, lookOf, tidyLook } from "./bottleShape";
   import CropPicker from "./CropPicker.svelte";
@@ -39,6 +39,7 @@
   let building = $state(isPending());
   let saving = $state(false);
   let message = $state("");
+  let link = $state("");
 
   function isPending(): boolean {
     return whisky.look_status === "pending";
@@ -54,16 +55,35 @@
     look = tidyLook({ ...look, ...part });
   }
 
-  async function build(): Promise<void> {
+  /** Start one of the ways to a new bottle; the answer comes in the background. */
+  async function begin(work: () => Promise<WhiskyDetail>): Promise<void> {
     message = "";
     building = true;
     try {
-      onsaved(await api.requestLook(whisky.id));
-    } catch {
+      onsaved(await work());
+      link = "";
+    } catch (error) {
       building = false;
-      message = t("look.status.failed");
+      const reason = error instanceof ApiError ? error.detail : "";
+      message = t(reason === "no_product_picture" || reason === "no_photo" ? `look.error.${reason}` : "look.status.failed");
     }
   }
+  const build = () => begin(() => api.requestLook(whisky.id));
+  const useLink = () => begin(() => api.useProductLink(whisky.id, link.trim()));
+  function useFile(event: Event & { currentTarget: HTMLInputElement }): void {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (file) void begin(() => api.useProductPicture(whisky.id, file));
+  }
+  const host = (url: string): string => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+  /** Only web addresses become links. */
+  const page = $derived(look.model && /^https?:\/\//.test(look.model.source) ? look.model.source : "");
 
   // While the AI builds the bottle, look every few seconds whether it is done.
   $effect(() => {
@@ -126,10 +146,28 @@
   </div>
 
   {#if message}<p class="error" role="alert">{message}</p>{/if}
-  {#if ai.enabled && whisky.label_url}
+  {#if ai.enabled}
     <button onclick={build} disabled={building || saving}>{building ? t("look.building") : t("look.build")}</button>
   {/if}
 
+  <fieldset disabled={building || saving}>
+    <legend>{t("look.product")}</legend>
+    <p class="muted">{t("look.productHint")}</p>
+    <form class="address" onsubmit={(event) => (event.preventDefault(), useLink())}>
+      <input type="url" bind:value={link} placeholder="https://…" aria-label={t("look.productLink")} />
+      <button type="submit" disabled={!link.trim()}>{t("look.useLink")}</button>
+    </form>
+    <label class="file">
+      {t("look.productFile")}
+      <input type="file" accept="image/png,image/jpeg,image/webp" onchange={useFile} />
+    </label>
+    {#if look.model}
+      {#if page}<p class="muted">{t("look.source")} <a href={page} target="_blank" rel="noopener noreferrer">{host(page)}</a></p>{/if}
+      <button type="button" onclick={() => change({ model: null })}>{t("look.withoutProduct")}</button>
+    {/if}
+  </fieldset>
+
+  {#if !look.model}
   <fieldset disabled={building}>
     <legend>{t("look.shape")}</legend>
     <div class="chips">
@@ -140,6 +178,8 @@
     <div class="sliders">{#each SLIDERS as range (range[0])}{@render slider(range)}{/each}</div>
   </fieldset>
 
+  {/if}
+
   <fieldset disabled={building}>
     <legend>{t("look.glass")}</legend>
     <div class="chips">
@@ -149,6 +189,7 @@
     </div>
   </fieldset>
 
+  {#if !look.model}
   <fieldset disabled={building}>
     <legend>{t("look.liquid")}</legend>
     <div class="chips">
@@ -171,13 +212,16 @@
     </div>
     {@render picker("cap_colour")}
   </fieldset>
+  {/if}
 
   <fieldset disabled={building}>
     <legend>{t("look.label")}</legend>
-    <div class="sliders">{#each LABEL_SLIDERS as range (range[0])}{@render slider(range)}{/each}</div>
-    {@render picker("label_colour")}
+    {#if !look.model}
+      <div class="sliders">{#each LABEL_SLIDERS as range (range[0])}{@render slider(range)}{/each}</div>
+      {@render picker("label_colour")}
+    {/if}
     {#each sides as { crop, url, label } (crop)}
-      {#if url}
+      {#if url && !(look.model && crop === "front_crop")}
         <label class="check">
           <input type="checkbox" checked={look[crop] !== null} onchange={(event) => change({ [crop]: event.currentTarget.checked ? FIRST_CROP : null })} />
           {t(label)}
@@ -209,6 +253,10 @@
   .colour, .check { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
   .check { justify-content: flex-start; gap: 10px; }
   .check input { width: 22px; min-height: 22px; accent-color: var(--whisky); }
+  .address { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .file { display: grid; gap: 6px; }
+  .file input { padding: 10px; }
+  p.muted { margin: 0; }
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: sticky; bottom: 0; background: var(--surface); padding-top: 10px; }
   .error { margin: 0; }
 </style>

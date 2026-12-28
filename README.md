@@ -4,7 +4,7 @@ Keep track of your whiskies inside Home Assistant: what you have, **how full eac
 **where it stands**, how it **tasted**, and **which whisky fits this evening**. Made for a
 wall-mounted tablet and the phone in your pocket, in German and English.
 
-> Status: **0.1.0b2**, beta. Expect changes, and make a backup before updating.
+> Status: **0.1.0b3**, beta. Expect changes, and make a backup before updating.
 
 <p align="center"><img src="docs/screenshots/overview.png" width="700" alt="The overview: bottles on a bar to swipe through in 3D, with filters"></p>
 <p align="center">
@@ -20,8 +20,8 @@ All screenshots show made-up whiskies.
   bottler, name, age, alcohol, casks and more, and writes a short profile (body, sweetness, spice,
   fruit, aromas, what it goes with). For stocking up there is **quick capture**: just photos and
   quantities, checked later.
-- **Your bottles in 3D** – the AI builds each bottle from its photos: shape, glass, colour of the
-  whisky, cap and label. Scroll through your collection in 3D.
+- **Your bottles in 3D** – built from the whisky's product picture on the web, so shape, glass and
+  label are the real ones, or from your own photos. Scroll through your collection in 3D.
 - **Fill level** – drag the level on the bottle to match the real one, or tap **Pour** to take off
   an amount you choose.
 - **Tastings** – stars, nose, palate, finish and a note for every glass. Do you add water? Note the
@@ -79,8 +79,11 @@ capture**: photos and quantities now, checking later in **To check**.
 
 ### 5. See the bottle in 3D
 
-Each whisky's page shows its bottle in 3D. The AI can build it from your photos; you can correct
-the look by hand. Without photos or AI, the bottle has the default shape for its type.
+Each whisky's page shows its bottle in 3D. When you add a whisky, the AI
+searches the web for its product picture and the app takes shape, glass and label from it. If none fits,
+the bottle is built from your photos. Some shops turn the app away; then save the picture from their page
+and choose it under **Adjust 3D bottle**, where you can also paste a link or correct the look by hand.
+Without photos or AI, the bottle has the default shape for its type.
 
 ### 6. Put bottles in their place
 
@@ -143,7 +146,12 @@ administrators. Make a Home Assistant backup before updating, as with any app.
 - AI is used for reading labels, writing profiles with advice for open bottles, building the 3D look
   of a bottle, counting a cabinet from a photo and suggesting a whisky. Every AI action is
   optional; the app works fully without AI, and **Use AI** switches it off.
-- Building a 3D look takes **one more AI call per whisky**, on top of the one that reads its labels.
+- Building a 3D bottle takes **two to three more AI calls per whisky**: a web search for its product
+  picture (Anthropic charges up to three searches, about 1 US cent each, plus tokens), choosing the picture,
+  and, if none fits, building it from your photos. Without an own Anthropic key there is no web search
+  and it is one call.
+- For the product picture the app itself loads up to eight web pages found by the search. Those sites see
+  your internet address, as if you had opened them in a browser. The picture stays in your Home Assistant.
   The 3D bottle itself is drawn by your browser and costs nothing.
 - Only what the task needs is sent to the AI: photos, whisky information and your question. No
   names of household members.

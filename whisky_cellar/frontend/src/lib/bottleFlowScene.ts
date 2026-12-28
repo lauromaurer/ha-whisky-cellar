@@ -4,8 +4,8 @@ import {
   AdditiveBlending, CanvasTexture, Color, Fog, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SpotLight,
   SRGBColorSpace, type Texture,
 } from "three";
-import type { BottleLook, Crop } from "./api";
-import { paperLabel, photoLabel } from "./bottleLabel";
+import { skinUrl, type BottleLook } from "./api";
+import { paperLabel, photoLabel, skinTexture } from "./bottleLabel";
 import type { LabelText } from "./labelText";
 import { BottleMesh } from "./bottleMesh";
 import { shadowTexture } from "./bottleScene";
@@ -264,6 +264,18 @@ export class BottleFlowScene {
   /** Give a bottle its label: the photo once it is there, paper until then. */
   private label(bottle: Standing): void {
     const { item, mesh } = bottle;
+    const { model } = item.look;
+    if (model && !this.broken.has(model.skin)) {
+      const skin = this.labels.get(model.skin);
+      if (skin) {
+        this.labels.delete(model.skin);
+        this.labels.set(model.skin, skin);
+        mesh.setSkin(skin);
+        bottle.labelled = true;
+        return;
+      }
+      if (!this.loading.has(model.skin) && this.loading.size < 2) void this.load(model.skin, () => skinTexture(skinUrl(model)));
+    }
     const crop = item.look.front_crop;
     let key = item.frontUrl && crop ? JSON.stringify([item.frontUrl, crop, mesh.labelGoesOn]) : "";
     if (this.broken.has(key)) {
@@ -283,14 +295,15 @@ export class BottleFlowScene {
       bottle.paper = paperLabel(item.look, mesh.labelAspect, key ? null : item.text, LABEL_PIXELS, !mesh.labelGoesOn);
       mesh.setLabel("front", bottle.paper);
     }
+    if (model && !this.broken.has(model.skin)) return; // its picture is on the way
     if (!key) bottle.labelled = true;
-    else if (!this.loading.has(key) && this.loading.size < 2) void this.load(key, item.frontUrl!, crop!, mesh.labelGoesOn);
+    else if (!this.loading.has(key) && this.loading.size < 2) void this.load(key, () => photoLabel(item.frontUrl!, crop!, LABEL_PIXELS, mesh.labelGoesOn));
   }
 
-  private async load(key: string, url: string, crop: Crop, fade: boolean): Promise<void> {
+  private async load(key: string, make: () => Promise<CanvasTexture>): Promise<void> {
     this.loading.add(key);
     try {
-      const texture = await photoLabel(url, crop, LABEL_PIXELS, fade);
+      const texture = await make();
       if (this.gone) return texture.dispose();
       this.labels.set(key, texture);
     } catch {

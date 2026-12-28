@@ -1,7 +1,11 @@
 """Whiskies and their Bottles: API models, SQL and HTTP routes. Terms: see GLOSSARY.md."""
 
+import asyncio
 import json
+import logging
+import re
 import sqlite3
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, Response
@@ -11,8 +15,13 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.ai import AiService
 from app.db import Database
 from app.labels import InvalidLabel, LabelStore
-from app.look import BottleLook, LookOutcome, build_look
+from app.cutout import NoBottle, cut_out
+from app.look import SKIN_PATTERN, BottleLook, LookOutcome, build_look
+from app.product import Candidate, candidates_from, find_product, use_picture
 from app.profile import Profile, ProfileDraft, ProfileOutcome, write_profile
+from app.webpics import MAX_PICTURE_BYTES, Web
+
+logger = logging.getLogger(__name__)
 
 WhiskyType = Literal["single_malt", "blended_malt", "blend", "bourbon", "rye", "other"]
 BottleState = Literal["sealed", "open", "finished"]
@@ -61,6 +70,10 @@ class WhiskyCreate(WhiskyFields):
     draft_back_label: str | None = Field(default=None, max_length=64)
     # The profile written during capture; saved as is, no further AI call.
     profile: ProfileDraft | None = None
+
+
+class ProductLink(BaseModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2000)]
 
 
 class OpenBottle(BaseModel):
@@ -427,7 +440,12 @@ def _found(conn: sqlite3.Connection, whisky_id: int) -> WhiskyDetail:
     return detail
 
 
-def build_router(db: Database, labels: LabelStore, ai: AiService) -> APIRouter:
+def skin_file(conn: sqlite3.Connection, whisky_id: int) -> str | None:
+    row = conn.execute("SELECT look ->> '$.model.skin' AS skin FROM whisky WHERE id = ?", (whisky_id,)).fetchone()
+    return row["skin"] if row else None
+
+
+def build_router(db: Database, labels: LabelStore, ai: AiService, web: Web) -> APIRouter:
     router = APIRouter(prefix="/api/whiskies")
 
     async def profile_job(whisky_id: int, lang: Lang) -> None:
@@ -446,16 +464,49 @@ def build_router(db: Database, labels: LabelStore, ai: AiService) -> APIRouter:
     # The newest look request per whisky; only its job may save. None = set by hand since.
     look_requests: dict[int, object | None] = {}
 
-    async def look_job(whisky_id: int, files: dict[LabelSide, str | None], request: object) -> None:
-        """Runs after the response: build the look from the photos, front first."""
-        outcome = await build_look(ai, [name for name in (files["front"], files["back"]) if name])
+    Builder = Callable[[dict[str, Any], tuple[str | None, str | None]], Awaitable[LookOutcome]]
+
+    async def from_web_or_photos(whisky: dict[str, Any], files: tuple[str | None, str | None]) -> LookOutcome:
+        """The product picture from the web if there is one, else drawn from the photos."""
+        if ai.can_search():
+            outcome = await find_product(ai, web, labels, whisky, files)
+            if outcome is not None:
+                return outcome
+        photos = [name for name in files if name]
+        return await build_look(ai, photos) if files[0] else LookOutcome("failed")
+
+    async def look_job(
+        whisky_id: int, files: dict[LabelSide, str | None], request: object, build: Builder
+    ) -> None:
+        """Runs after the response: build the look, save it unless something newer came first."""
+        with db.connect() as conn:
+            whisky = get_whisky(conn, whisky_id)
+        if whisky is None:
+            return
+        try:
+            outcome = await build(whisky.model_dump(), (files["front"], files["back"]))
+        except Exception:  # an odd picture must not leave the whisky waiting for ever
+            logger.exception("building the look of whisky %d failed", whisky_id)
+            outcome = LookOutcome("failed")
+        made = outcome.look.model.skin if outcome.look and outcome.look.model else None
+        old: str | None = made
         with db.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")  # no new photo between the check and saving
-            if look_requests.get(whisky_id) is not request:
-                return
-            if label_files(conn, whisky_id) != files:
-                outcome = LookOutcome("failed")  # it shows photos that were replaced meanwhile
-            save_look(conn, whisky_id, outcome)
+            if look_requests.get(whisky_id) is request and label_files(conn, whisky_id) is not None:
+                if label_files(conn, whisky_id) != files:
+                    outcome = LookOutcome("failed")  # it shows photos that were replaced meanwhile
+                else:
+                    old = skin_file(conn, whisky_id) if outcome.look else None
+                save_look(conn, whisky_id, outcome)
+        labels.delete(old)  # the picture it replaces, or its own when it came too late
+
+    def start_look(conn: sqlite3.Connection, whisky_id: int, tasks: BackgroundTasks, build: Builder) -> WhiskyDetail:
+        files = label_files(conn, whisky_id)
+        assert files is not None
+        conn.execute("UPDATE whisky SET look_status = 'pending' WHERE id = ?", (whisky_id,))
+        request = look_requests[whisky_id] = object()
+        tasks.add_task(look_job, whisky_id, files, request, build)
+        return _found(conn, whisky_id)
 
     @router.get("")
     def list_route(q: str = "", type: WhiskyType | None = None) -> list[Whisky]:
@@ -493,29 +544,77 @@ def build_router(db: Database, labels: LabelStore, ai: AiService) -> APIRouter:
 
     @router.post("/{whisky_id}/look", status_code=202)
     def build_look_route(whisky_id: int, tasks: BackgroundTasks) -> WhiskyDetail:
-        """Build the 3D look from the photos in the background (one AI call)."""
+        """Build the 3D look in the background: from a product picture on the web, else from the photos."""
         with db.connect() as conn:
             files = label_files(conn, whisky_id)
             if files is None:
                 raise HTTPException(404, "whisky_not_found")
-            if files["front"] is None:
+            if files["front"] is None and not ai.can_search():
                 raise HTTPException(409, "no_photo")
-            conn.execute("UPDATE whisky SET look_status = 'pending' WHERE id = ?", (whisky_id,))
-            request = look_requests[whisky_id] = object()
-            detail = _found(conn, whisky_id)
-        tasks.add_task(look_job, whisky_id, files, request)
-        return detail
+            return start_look(conn, whisky_id, tasks, from_web_or_photos)
+
+    def use(whisky_id: int, candidate: Candidate, tasks: BackgroundTasks) -> WhiskyDetail:
+        async def build(whisky: dict[str, Any], files: tuple[str | None, str | None]) -> LookOutcome:
+            return await use_picture(ai, labels, whisky, files, candidate)
+
+        with db.connect() as conn:
+            _found(conn, whisky_id)
+            return start_look(conn, whisky_id, tasks, build)
+
+    @router.post("/{whisky_id}/product-link", status_code=202)
+    async def product_link_route(whisky_id: int, body: ProductLink, tasks: BackgroundTasks) -> WhiskyDetail:
+        """Use the product picture at this address: a picture, or a page that shows one."""
+        with db.connect() as conn:
+            whisky = _found(conn, whisky_id)
+        found = await candidates_from(web, [body.url], whisky.model_dump(), 1)
+        if not found:
+            raise HTTPException(422, "no_product_picture")
+        return use(whisky_id, found[0], tasks)
+
+    @router.post("/{whisky_id}/product-picture", status_code=202)
+    async def product_picture_route(whisky_id: int, request: Request, tasks: BackgroundTasks) -> WhiskyDetail:
+        """Body: a picture file with the product picture."""
+        with db.connect() as conn:
+            _found(conn, whisky_id)
+        data = b""
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_PICTURE_BYTES:
+                raise HTTPException(413, "too_big")
+        try:
+            cutout = await asyncio.to_thread(cut_out, data)
+        except NoBottle as err:
+            raise HTTPException(422, "no_product_picture") from err
+        return use(whisky_id, Candidate("", cutout), tasks)
+
+    @router.get("/skins/{name}")
+    def skin_route(name: str) -> FileResponse:
+        """The surface of a 3D bottle (look.model.skin)."""
+        if not re.fullmatch(SKIN_PATTERN, name) or not labels.path(name).is_file():
+            raise HTTPException(404, "no skin")
+        return FileResponse(
+            labels.path(name),
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        )
 
     @router.put("/{whisky_id}/look")
     def put_look_route(whisky_id: int, body: LookIn) -> WhiskyDetail:
         """Set the look by hand."""
         with db.connect() as conn:
+            before = skin_file(conn, whisky_id)
+            after = body.look.model.skin if body.look and body.look.model else None
+            if after is not None and after != before:
+                raise HTTPException(409, "look_changed")  # its picture was replaced meanwhile
             if body.look is None:
                 conn.execute("UPDATE whisky SET look = NULL, look_status = NULL WHERE id = ?", (whisky_id,))
             else:
                 save_look(conn, whisky_id, LookOutcome(status="ok", look=body.look))
             look_requests[whisky_id] = None
-            return _found(conn, whisky_id)
+            detail = _found(conn, whisky_id)
+        if before != after:
+            labels.delete(before)
+        return detail
 
     @router.get("/{whisky_id}")
     def get_route(whisky_id: int) -> WhiskyDetail:
@@ -535,8 +634,9 @@ def build_router(db: Database, labels: LabelStore, ai: AiService) -> APIRouter:
             files = label_files(conn, whisky_id)
             if files is None:
                 raise HTTPException(404, "whisky_not_found")
+            skin = skin_file(conn, whisky_id)
             conn.execute("DELETE FROM whisky WHERE id = ?", (whisky_id,))
-        for name in files.values():
+        for name in (*files.values(), skin):
             labels.delete(name)
         return Response(status_code=204)
 

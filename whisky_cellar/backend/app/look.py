@@ -6,6 +6,7 @@ tidy_look() turns them into a BottleLook that can always be drawn.
 """
 
 import logging
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -44,6 +45,22 @@ class Crop(BaseModel):
         return self
 
 
+SKIN_PATTERN = r"^skin-[0-9a-f]{16}\.jpg$"
+HalfWidth = Annotated[float, Field(ge=0, le=0.4)]
+
+
+class BottleModel(BaseModel):
+    """Measured from a product picture (cutout.py); shown instead of the drawn bottle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skin: str = Field(pattern=SKIN_PATTERN)  # file in the labels folder
+    source: str = Field(max_length=2000)  # the page it comes from, "" = the user's own file
+    outline: list[HalfWidth] = Field(min_length=20, max_length=400)  # half widths from the floor to the top
+    fill: float = Field(ge=0.2, le=0.97)  # height of the whisky in a full bottle
+    cap: float = Field(ge=0.3, le=1)  # lower edge of the closure and its capsule
+
+
 class BottleLook(BaseModel):
     """All numbers are fractions of the bottle's height unless stated."""
 
@@ -65,6 +82,7 @@ class BottleLook(BaseModel):
     label_colour: HexColour
     front_crop: Crop | None  # the label within the photo, None = no usable label in it
     back_crop: Crop | None
+    model: BottleModel | None = None
 
     @model_validator(mode="after")
     def _heights_in_order(self) -> Self:
@@ -108,6 +126,8 @@ LOOK_FIELDS: dict[str, str] = {
     "label_top": _percent("Height above the base of the front label's upper edge"),
     "label_wrap": "How far the front label wraps around the body, in percent of its circumference. Digits only",
     "label_colour": f"Main background colour of the front label, {_COLOUR}",
+    "bottle_left": "Left edge of the bottle's body beside the label in the front photo, in percent of the photo's width from the left",
+    "bottle_right": "Right edge of the bottle's body beside the label in the front photo, in percent of the photo's width from the left",
 } | {f"{side}_{edge}": _edge(side, edge) for side in ("front", "back") for edge in ("left", "top", "right", "bottom")}
 
 INSTRUCTIONS = (
@@ -254,7 +274,7 @@ def _label(edges: list[float] | None, shoulder: float) -> tuple[float, float]:
     return _USUAL["label_bottom"], min(_USUAL["label_top"], shoulder)
 
 
-def _crop(data: dict[str, Any], side: str) -> Crop | None:
+def crop_of(data: dict[str, Any], side: str) -> Crop | None:
     edges = _fractions(*(data.get(f"{side}_{edge}") for edge in ("left", "top", "right", "bottom")))
     if edges is None:
         return None
@@ -265,6 +285,15 @@ def _crop(data: dict[str, Any], side: str) -> Crop | None:
     return Crop(left=left, top=top, right=right, bottom=bottom)
 
 
+def _wrap(label: Crop | None, data: dict[str, Any]) -> float | None:
+    """How far the label goes around, measured: what fills half the width covers a third of the front."""
+    edges = _fractions(data.get("bottle_left"), data.get("bottle_right"))
+    if label is None or edges is None or edges[1] - edges[0] < _MIN_CROP:
+        return None
+    share = (label.right - label.left) / (edges[1] - edges[0])
+    return None if share > 1.15 else round(math.asin(min(1.0, share)) / math.pi, 4)
+
+
 def tidy_look(data: dict[str, Any]) -> BottleLook | None:
     """Turn the AI's loose answer into a drawable look; None if nothing in it is usable."""
     found: dict[str, Any] = {name: _word(name, data.get(name)) for name in _WORDS}
@@ -272,7 +301,7 @@ def tidy_look(data: dict[str, Any]) -> BottleLook | None:
     sizes = ("body_width", "shoulder_height", "neck_height", "neck_width", "shoulder_round", "label_wrap")
     found |= {name: _size(data.get(name)) for name in sizes}
     label = _fractions(data.get("label_bottom"), data.get("label_top"))
-    crops = {f"{side}_crop": _crop(data, side) for side in ("front", "back")}
+    crops = {f"{side}_crop": crop_of(data, side) for side in ("front", "back")}
     if label is None and all(value is None for value in (found | crops).values()):
         return None
 
@@ -283,5 +312,19 @@ def tidy_look(data: dict[str, Any]) -> BottleLook | None:
     look["label_bottom"], look["label_top"] = _label(label, look["shoulder_height"])
     look["body_width"] = _clamp(look["body_width"], 0.2, 0.7)
     look["neck_width"] = _clamp(look["neck_width"], 0.08, min(0.3, 0.8 * look["body_width"]))
+    if (measured := _wrap(crops["front_crop"], data)) and look["section"] == "round":
+        look["label_wrap"] = measured if measured < 0.4 else max(measured, look["label_wrap"])
     look["label_wrap"] = _clamp(look["label_wrap"], 0.2, 1)
+    return BottleLook.model_validate(look)
+
+
+def look_from(words: dict[str, Any], **known: Any) -> BottleLook:
+    """A look whose sizes are measured; `words` = the AI's loose answers for glass, section and colours."""
+    found: dict[str, Any] = {name: _word(name, words.get(name)) for name in _WORDS}
+    found["liquid"] = _colour(words.get("liquid"))
+    look = _USUAL | {name: value for name, value in found.items() if value is not None} | {"front_crop": None} | known
+    look["shoulder_height"], look["neck_height"] = _shoulder_and_neck(look["shoulder_height"], look["neck_height"])
+    look["body_width"] = _clamp(look["body_width"], 0.2, 0.7)
+    look["neck_width"] = _clamp(look["neck_width"], 0.08, min(0.3, 0.8 * look["body_width"]))
+    look["label_bottom"], look["label_top"] = _label([look["label_bottom"], look["label_top"]], look["shoulder_height"])
     return BottleLook.model_validate(look)

@@ -14,6 +14,7 @@ working when the AI is off, over its limit, or wrong.
 import base64
 import json
 import logging
+import re
 import sqlite3
 import time
 from collections.abc import Callable
@@ -24,7 +25,7 @@ from typing import Any, Literal, Protocol
 
 import anthropic
 import httpx2
-from anthropic.types import ImageBlockParam, MessageParam, OutputConfigParam, TextBlockParam
+from anthropic.types import ImageBlockParam, Message, OutputConfigParam, TextBlockParam, WebSearchTool20250305Param
 
 from app.db import Database
 from app.ha import HomeAssistantClient, HomeAssistantError
@@ -45,6 +46,13 @@ logger = logging.getLogger(__name__)
 class AiResult:
     status: AiStatus
     data: dict[str, Any] = field(default_factory=dict)
+    detail: str = ""
+
+
+@dataclass
+class SearchResult:
+    status: AiStatus
+    urls: list[str] = field(default_factory=list)  # pages, best first
     detail: str = ""
 
 
@@ -217,7 +225,6 @@ class AnthropicProvider:
         except OSError as err:
             return AiResult("failed", detail=f"cannot read image: {err}")
         content.append({"type": "text", "text": request.instructions})
-        message: MessageParam = {"role": "user", "content": content}
         schema: dict[str, Any] = {
             "type": "object",
             "properties": {
@@ -228,6 +235,37 @@ class AnthropicProvider:
             "additionalProperties": False,
         }
         output_config: OutputConfigParam = {"format": {"type": "json_schema", "schema": schema}}
+        response = await self._ask({"messages": [{"role": "user", "content": content}], "output_config": output_config})
+        if isinstance(response, str):
+            return AiResult("failed", detail=response)
+        text = next((b.text for b in response.content if b.type == "text"), "")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return AiResult("failed", detail=f"Anthropic answer is not JSON: {text[:200]!r}")
+        if not isinstance(data, dict):
+            return AiResult("failed", detail=f"Anthropic answer is not an object: {text[:200]!r}")
+        return AiResult("ok", data=data)
+
+    async def search(self, question: str, blocked: list[str], max_searches: int) -> SearchResult:
+        """Search the web. Only pages the search really found are returned, never an address the AI made up."""
+        tool: WebSearchTool20250305Param = {
+            "type": "web_search_20250305", "name": "web_search", "max_uses": max_searches, "blocked_domains": blocked
+        }
+        response = await self._ask({"messages": [{"role": "user", "content": question}], "tools": [tool]})
+        if isinstance(response, str):
+            return SearchResult("failed", detail=response)
+        found: list[str] = []
+        for block in response.content:
+            if block.type == "web_search_tool_result" and isinstance(block.content, list):
+                found += [result.url for result in block.content]
+        answer = " ".join(block.text for block in response.content if block.type == "text")
+        named = [url.rstrip(".,;)") for url in re.findall(r"https?://[^\s<>\"\]]+", answer)]
+        chosen = [url for url in named if url in found]
+        return SearchResult("ok", list(dict.fromkeys(chosen + found)))
+
+    async def _ask(self, request: dict[str, Any]) -> Message | str:
+        """One request; a text says what went wrong."""
         http_client = (
             anthropic.DefaultAsyncHttpxClient(transport=self._transport) if self._transport else None
         )
@@ -241,31 +279,24 @@ class AnthropicProvider:
                 response = await client.messages.create(
                     model=self._model,
                     max_tokens=8000,
-                    messages=[message],
-                    output_config=output_config,
+                    **request,
                 )
         except anthropic.AuthenticationError:
-            return AiResult("failed", detail="Anthropic rejected the API key")
+            return "Anthropic rejected the API key"
         except anthropic.PermissionDeniedError as err:
-            return AiResult("failed", detail=f"Anthropic: permission denied ({err.message})")
+            return f"Anthropic: permission denied ({err.message})"
         except anthropic.NotFoundError:
-            return AiResult("failed", detail=f"Anthropic: unknown model {self._model!r}")
+            return f"Anthropic: unknown model {self._model!r}"
         except anthropic.RateLimitError:
-            return AiResult("failed", detail="Anthropic: rate limit, try again later")
+            return "Anthropic: rate limit, try again later"
         except anthropic.APIStatusError as err:
-            return AiResult("failed", detail=f"Anthropic HTTP {err.status_code}: {err.message}")
+            return f"Anthropic HTTP {err.status_code}: {err.message}"
         except anthropic.APIConnectionError as err:
-            return AiResult("failed", detail=f"cannot reach Anthropic: {err!r}")
+            return f"cannot reach Anthropic: {err!r}"
         if response.stop_reason in ("refusal", "max_tokens"):
-            return AiResult("failed", detail=f"Anthropic stopped: {response.stop_reason}")
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        try:
-            data = json.loads(text)
-        except ValueError:
-            return AiResult("failed", detail=f"Anthropic answer is not JSON: {text[:200]!r}")
-        if not isinstance(data, dict):
-            return AiResult("failed", detail=f"Anthropic answer is not an object: {text[:200]!r}")
-        return AiResult("ok", data=data)
+            return f"Anthropic stopped: {response.stop_reason}"
+        assert isinstance(response, Message)
+        return response
 
     def _image_block(self, image: AiImage) -> ImageBlockParam:
         data = (self._media_dir / image.media_path).read_bytes()
@@ -355,6 +386,30 @@ class AiService:
             logger.warning(
                 "AI call %r: %s after %.1f s (%s)", task_name, result.status, seconds, result.detail
             )
+        return result
+
+    def can_search(self) -> bool:
+        """Only Claude with the app's own key can search the web; Home Assistant's AI tasks cannot."""
+        config = self.settings.load()
+        return config.enabled and config.provider == "anthropic" and bool(config.anthropic_api_key)
+
+    async def search_web(self, task_name: str, question: str, blocked: list[str], max_searches: int = 3) -> SearchResult:
+        """Pages on the web for a question; counts as one AI call."""
+        if not self.can_search():
+            return SearchResult("unavailable", detail="this AI cannot search the web")
+        if not self.reserve():
+            return SearchResult("limit", detail=f"daily AI limit of {self._config.daily_limit} reached")
+        config = self.settings.load()
+        provider = AnthropicProvider(
+            config.anthropic_api_key, config.anthropic_model, self._config.media_dir, self._anthropic_transport
+        )
+        started = time.monotonic()
+        result = await provider.search(question, blocked, max_searches)
+        level = logging.INFO if result.status == "ok" else logging.WARNING
+        logger.log(
+            level, "AI search %r: %s, %d pages in %.1f s %s",
+            task_name, result.status, len(result.urls), time.monotonic() - started, result.detail,
+        )
         return result
 
     async def _generate(self, request: AiCallSpec, config: AiConfig) -> AiResult:

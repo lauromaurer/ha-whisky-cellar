@@ -14,7 +14,7 @@ const SINGLE_MALT: BottleLook = {
   section: "round", body_width: 0.29, shoulder_height: 0.62, neck_height: 0.74, neck_width: 0.105, shoulder_round: 0.85,
   glass: "clear", liquid: "#c8791e", cap: "cork", cap_colour: "#2a1c14",
   label_bottom: 0.14, label_top: 0.5, label_wrap: 0.42, label_colour: "#efe6d2",
-  front_crop: null, back_crop: null,
+  front_crop: null, back_crop: null, model: null,
 };
 
 /** The usual bottle of each type, until the AI or the user describes the real one. */
@@ -55,6 +55,7 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** The outside of the glass from the floor to the rim, as [radius, height]. Radius = half the width. */
 export function outline(look: BottleLook): [number, number][] {
+  if (look.model) return look.model.outline.map((radius, i, all) => [radius, i / (all.length - 1)]);
   const { shoulder_height: low, neck_height: high, shoulder_round: round } = look;
   const [body, neck] = [look.body_width / 2, look.neck_width / 2];
   const points: [number, number][] = [];
@@ -129,6 +130,7 @@ export function crossSection(radius: number, corner: number, around: number): Se
 
 /** Height of the whisky in a full bottle: a little into the neck. */
 export function fullHeight(look: BottleLook): number {
+  if (look.model) return look.model.fill;
   return lerp(look.neck_height, GLASS_TOP, 0.3);
 }
 
@@ -158,7 +160,7 @@ function measure(look: BottleLook): Scale {
 // Dragging and pouring ask for the same bottle again and again.
 const scales = new Map<string, Scale>();
 function scaleOf(look: BottleLook): Scale {
-  const key = [look.section, look.body_width, look.shoulder_height, look.neck_height, look.neck_width, look.shoulder_round].join();
+  const key = [look.section, look.body_width, look.shoulder_height, look.neck_height, look.neck_width, look.shoulder_round, look.model?.fill, look.model?.outline].join();
   let scale = scales.get(key);
   if (!scale) {
     if (scales.size > 100) scales.clear();

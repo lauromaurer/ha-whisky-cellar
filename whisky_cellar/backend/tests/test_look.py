@@ -9,10 +9,11 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.ai import AiService, AiServiceConfig, AiSettingsStore
+from app.ai import AiConfig, AiService, AiServiceConfig, AiSettingsStore
 from app.db import Database
 from app.ha import SUPERVISOR_CORE_API, HomeAssistantClient
 from app.look import BottleLook, Crop, LookOutcome, build_look, tidy_look
+from tests.fake_anthropic import VALID_KEY, FakeAnthropic
 from tests.fake_ha import FakeHomeAssistant, ha_client, in_ha
 from tests.helpers import JPEG, new_whisky
 
@@ -41,6 +42,8 @@ AI_LOOK = {
     "back_top": "10",
     "back_right": "95",
     "back_bottom": "85",
+    "bottle_left": "",
+    "bottle_right": "",
 }
 
 
@@ -268,3 +271,32 @@ def test_a_whisky_gets_its_look_from_its_photos_in_the_background(tmp_path: Path
     whisky = client.get(f"/api/whiskies/{whisky_id}").json()
     assert whisky["look_status"] == "ok"
     assert whisky["look"] == tidied(back_left="").model_dump()
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "wrap"),
+    [("30", "70", 0.5), ("20", "80", 0.2323), ("", "", 0.45), ("49", "51", 0.45)],
+    ids=["as wide as the bottle", "two thirds", "unknown", "nonsense"],
+)
+def test_how_far_the_label_goes_around_is_measured(left: str, right: str, wrap: float) -> None:
+    look = tidied(
+        section="round", label_wrap="45", bottle_left=left, bottle_right=right,
+        front_left="30", front_right="70", front_top="40", front_bottom="80",
+    )
+    assert look.label_wrap == wrap
+
+
+def test_a_search_answers_only_with_pages_it_found(tmp_path: Path) -> None:
+    fake = FakeAnthropic()
+    fake.pages = ["https://a.example/1", "https://b.example/2"]
+    store = AiSettingsStore(tmp_path / "ai.json")
+    db = Database(tmp_path / "cellar.db")
+    ai = AiService(db, store, lambda: None, AiServiceConfig("", 5, tmp_path), fake.transport())
+    assert (asyncio.run(ai.search_web("t", "q", ["shop.example"])).status, fake.requests) == ("unavailable", [])
+    store.save(AiConfig(provider="anthropic", anthropic_api_key=VALID_KEY))
+
+    result = asyncio.run(ai.search_web("t", "q", ["shop.example"]))
+
+    assert (result.status, result.urls) == ("ok", ["https://b.example/2", "https://a.example/1"])  # its own order
+    assert fake.requests[0]["tools"][0]["max_uses"] == 3
+    assert fake.requests[0]["tools"][0]["blocked_domains"] == ["shop.example"]

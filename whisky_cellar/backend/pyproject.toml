@@ -11,6 +11,7 @@ dependencies = [
     "websockets>=15",
     "httpx2>=2.16",
     "openpyxl>=3.1.5",
+    "pillow>=13.0.0",
 ]
 
 [dependency-groups]

@@ -64,6 +64,11 @@ class LabelStore:
         (self.dir / draft).rename(self.dir / name)
         return name
 
+    def save_skin(self, data: bytes) -> str:
+        """The surface of a 3D bottle made from its product picture."""
+        _validate(data)
+        return self._write(f"skin-{secrets.token_hex(8)}.jpg", data)
+
     def path(self, name: str) -> Path:
         return self.dir / name
 

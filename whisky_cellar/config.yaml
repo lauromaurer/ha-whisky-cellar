@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: "Whiskykeller / Whisky Cellar"
-version: "0.1.0b2"
+version: "0.1.0b3"
 slug: whisky_cellar
 description: "Whisky inventory with 3D bottles, fill levels, tastings and AI whisky suggestions"
 url: "https://github.com/lauromaurer/ha-whisky-cellar"

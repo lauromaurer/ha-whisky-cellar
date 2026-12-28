@@ -17,6 +17,19 @@ function canvasOf(width: number, height: number): [HTMLCanvasElement, CanvasRend
   return [canvas, canvas.getContext("2d")!];
 }
 
+/** The surface made from a product picture, see bottleSkin.ts. */
+export async function skinTexture(url: string): Promise<CanvasTexture> {
+  const image = new Image();
+  image.decoding = "async";
+  image.src = url;
+  await image.decode();
+  const [canvas, context] = canvasOf(image.naturalWidth, image.naturalHeight);
+  context.drawImage(image, 0, 0);
+  const texture = toTexture(canvas);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** The cropped photo, at most `size` pixels on its long side. `fade` = soft left and right edges, for labels that go on around the bottle. */
 export async function photoLabel(url: string, crop: Crop, size: number, fade: boolean): Promise<CanvasTexture> {
   const image = new Image();

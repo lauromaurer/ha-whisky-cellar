@@ -67,6 +67,22 @@ export interface Crop {
   bottom: number;
 }
 /** How the 3D bottle looks; written by the AI from the photos, or by hand. All numbers are fractions of the bottle height unless stated. */
+export interface BottleModel {
+  /** Its picture, see `skinUrl`. */
+  skin: string;
+  /** The page the picture comes from, "" = the user's own file. */
+  source: string;
+  /** Half widths from the floor to the top at even steps, as fractions of the height. */
+  outline: number[];
+  /** Height of the whisky in a full bottle. */
+  fill: number;
+  /** Lower edge of the closure and its capsule. */
+  cap: number;
+}
+
+/** The surface of a bottle made from its product picture. */
+export const skinUrl = (model: BottleModel): string => `api/whiskies/skins/${model.skin}`;
+
 export interface BottleLook {
   /** Cross-section of the body. */
   section: "round" | "square";
@@ -94,6 +110,8 @@ export interface BottleLook {
   /** The label within the front and back photo; null = no usable label in that photo. */
   front_crop: Crop | null;
   back_crop: Crop | null;
+  /** Measured from a product picture; null = drawn from the numbers above. */
+  model: BottleModel | null;
 }
 
 export interface Whisky extends WhiskyFields {
@@ -539,6 +557,10 @@ export const api = {
   requestProfile: (id: number, lang: string) => send<WhiskyDetail>("POST", `api/whiskies/${id}/profile?lang=${lang}`),
   /** One AI call in the background: build the 3D look from the photos (look_status "pending"; poll getWhisky). 409 no_photo without a front photo. */
   requestLook: (id: number) => send<WhiskyDetail>("POST", `api/whiskies/${id}/look`),
+  /** Use a product picture: 422 no_product_picture when it does not show one bottle alone. */
+  useProductLink: (id: number, url: string) => send<WhiskyDetail>("POST", `api/whiskies/${id}/product-link`, { url }),
+  useProductPicture: (id: number, file: Blob) =>
+    request<WhiskyDetail>(`api/whiskies/${id}/product-picture`, { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } }),
   /** Set by hand; null = back to the default for its type. */
   saveLook: (id: number, look: BottleLook | null) => send<WhiskyDetail>("PUT", `api/whiskies/${id}/look`, { look }),
 

@@ -35,6 +35,7 @@ from app.storage import LayoutRefused, refusal_response
 from app.storage import build_router as storage_router
 from app.system_check import Check, run_system_check
 from app.users import AdminCheck, everyone_is_admin, ha_admin_check, require_admin
+from app.webpics import Web
 from app.whiskies import build_router as whiskies_router
 from app.whiskies import reset_pending_jobs
 
@@ -84,6 +85,7 @@ def create_app(
     ha_transport: httpx.AsyncBaseTransport | None = None,
     anthropic_transport: httpx2.AsyncBaseTransport | None = None,
     admin_check: AdminCheck | None = None,
+    web: Web | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass transports to stand in for Home Assistant and Anthropic."""
     background: set[asyncio.Task[None]] = set()
@@ -127,7 +129,7 @@ def create_app(
     )
     with db.connect() as conn:
         reset_pending_jobs(conn)
-    app.include_router(whiskies_router(db, labels, ai))
+    app.include_router(whiskies_router(db, labels, ai, web or Web()))
     app.include_router(bottles_router(db))
     app.include_router(preferences_router(db))
     app.include_router(capture_router(ai, labels, db))

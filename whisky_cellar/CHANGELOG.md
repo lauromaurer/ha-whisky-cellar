@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0b3 (beta)
+
+- 3D bottles that look like the real ones: the app searches the web for the whisky's product picture and
+  takes the exact shape, glass and label from it. The level, dragging and pouring work as before
+- The search needs the AI with your own Anthropic API key. If no picture fits, the bottle is built from
+  your photos as before, now with the label at its measured width instead of an estimate
+- "Adjust 3D bottle": use your own product picture, as a link or a file; this also works without AI
+- Existing whiskies: tap "Find a product picture and build the bottle" there once
+
 ## 0.1.0b2 (beta)
 
 - The app is now spelled "Whisky" everywhere. Its internal name changed too, so Home Assistant treats it as a

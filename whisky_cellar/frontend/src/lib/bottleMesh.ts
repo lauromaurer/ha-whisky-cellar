@@ -4,6 +4,7 @@ import {
   MeshStandardMaterial, ShaderMaterial, UniformsLib, UniformsUtils, type Material, type Texture,
 } from "three";
 import type { BottleLook } from "./api";
+import { skinMaterial } from "./bottleSkin";
 import { BASE, GLASS_TOP, WALL, cornerAt, crossSection, heightForFraction, outline, radiusAt } from "./bottleShape";
 
 /** One ring of a surface: half width, height, corner share, and the slope of its outward direction. */
@@ -235,6 +236,8 @@ export class BottleMesh {
   private readonly labels: Partial<Record<Side, Mesh<BufferGeometry, MeshStandardMaterial>>> = {};
   private readonly owned = new Set<{ dispose(): void }>();
   private shown = [-1, 0, 0];
+  /** The surface made from the product picture: far wall and near wall. */
+  private readonly skins: Mesh<BufferGeometry, ShaderMaterial>[] = [];
 
   /** `columns` = how finely round parts are cut. */
   constructor(readonly look: BottleLook, private readonly columns: number) {
@@ -269,6 +272,10 @@ export class BottleMesh {
     for (const mark of this.marks) mark.visible = marked;
     const height = heightForFraction(this.look, fraction);
     if (this.whisky.visible) this.liquid.set(height, lean);
+    for (const { material } of this.skins) {
+      material.uniforms.level.value = fraction > 0.001 ? height : 0;
+      material.uniforms.lean.value = lean;
+    }
     if (!marked || !moved) return;
     for (const [i, mark] of this.marks.entries()) {
       const half = i ? 0.0016 : 0.0034;
@@ -293,7 +300,7 @@ export class BottleMesh {
 
   /** The picture on the front. */
   get picture(): Texture | null {
-    return this.labels.front?.material.map ?? null;
+    return this.skins[1]?.material.uniforms.skin.value ?? this.labels.front?.material.map ?? null;
   }
 
   /** Put a picture on a side; null takes it off. The texture stays with whoever made it. */
@@ -305,18 +312,35 @@ export class BottleMesh {
     }
     if (old) {
       old.material.map = texture;
-      old.visible = true;
+      old.visible = side === "back" || !this.skins.length;
       return;
     }
     const reach = Math.min(PHOTO_REACH, this.look.label_wrap / 2);
     const label = this.add(
       this.labelSurface(reach, 0.0028),
       new MeshStandardMaterial({ map: texture, roughness: 0.75, envMapIntensity: 0.9, transparent: true }),
-      4,
+      this.skins.length ? 5 : 4,
     );
     if (side === "back") label.rotation.y = Math.PI;
     this.labels[side] = label;
-    if (side === "back" || !this.labelGoesOn) this.addPaperBack(label);
+    if (side === "front" && this.skins.length) label.visible = false;
+    else if (side === "back" || !this.labelGoesOn) this.addPaperBack(label);
+  }
+
+  /** Dress the bottle in its product picture (needs `look.model`). The texture stays with whoever made it. */
+  setSkin(skin: Texture): void {
+    if (this.skins.length || !this.look.model) return;
+    const shell = this.own(surface(rings(outline(this.look), (h) => cornerAt(this.look, h)), this.columns));
+    this.skins.push(this.add(shell, skinMaterial(this.look, skin, true), 1), this.add(shell, skinMaterial(this.look, skin, false), 4));
+    const back = this.labels.back;
+    if (back) back.renderOrder = 5;
+    for (const part of this.group.children) {
+      if (part !== this.whisky && part !== back && !this.skins.includes(part as never) && !this.marks.includes(part as never)) part.visible = false;
+    }
+    for (const part of this.whisky.children) part.visible = (part as Mesh).geometry === this.liquid.top;
+    const [fraction, lean, line] = this.shown;
+    this.shown = [-1, 0, 0];
+    this.setLevel(fraction, lean, line === 1);
   }
 
   dispose(): void {

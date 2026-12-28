@@ -125,6 +125,10 @@ _Avoid_: Expiring, urgent
 The measurements and colours a Whisky's 3D bottle is drawn from: shape, glass, liquid, cap and label. Written by the AI from the photos or set by hand; without one, the default for its Type (ADR 0006).
 _Avoid_: Model, mesh, 3D file
 
+**Produktbild / Product picture** (code: `look.model`):
+A picture of the Whisky's bottle alone before a plain background, from the web or given by the user. Shape and surface of the 3D bottle are taken from it (ADR 0007).
+_Avoid_: Foto, photo (that is the user's own Front or Back)
+
 **Vorderseite / Front**, **Rückseite / Back**:
 The two photos of a Bottle taken during Capture. They are read by the AI and appear as labels on the 3D bottle.
 _Avoid_: Bild, picture, image

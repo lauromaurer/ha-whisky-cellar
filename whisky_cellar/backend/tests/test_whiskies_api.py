@@ -62,6 +62,7 @@ LOOK: dict[str, Any] = {
     "label_colour": "#f0e8d8",
     "front_crop": {"left": 0.1, "top": 0.2, "right": 0.9, "bottom": 0.8},
     "back_crop": None,
+    "model": None,
 }
 
 

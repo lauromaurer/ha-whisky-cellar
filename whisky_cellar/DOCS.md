@@ -15,10 +15,15 @@ A step-by-step guide is in the
 
 ## Bottles, levels and tastings
 
-- **3D bottle**: a whisky's page shows its bottle in 3D. With a front photo (and a back photo if
-  you have one) the AI can build its look: shape, glass, colour of the whisky, cap and label.
-  That is one AI call per whisky, on top of reading the labels. You can also adjust the look by
-  hand. Without a look, the bottle has the default shape for its type. A browser without 3D
+- **3D bottle**: a whisky's page shows its bottle in 3D. With your own Anthropic
+  API key, the AI searches the web for the whisky's product picture, and the app takes shape, glass
+  and label from it. If none fits, the bottle is built from your front photo (and back photo if you
+  have one). That is two to three AI calls per whisky, on top of reading the labels. Home Assistant's
+  AI cannot search the web, so there the photos are used (one call).
+- **Adjust 3D bottle**: use a product picture of your own, as a link or a file (one bottle without its
+  box, straight from the front, before a plain background), or correct the look by hand. Some shops
+  turn the app away; saving their picture and choosing the file always works.
+  Without a look, the bottle has the default shape for its type. A browser without 3D
   graphics (WebGL) shows a drawing instead, with the same functions.
 - **Level**: drag the level of an open bottle up or down with a finger or the mouse, or with the
   keyboard, to match the real bottle.
