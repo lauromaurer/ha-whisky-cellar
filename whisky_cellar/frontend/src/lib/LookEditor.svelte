@@ -5,6 +5,8 @@
   import { DEFAULT_LOOKS, lookOf, tidyLook } from "./bottleShape";
   import CropPicker from "./CropPicker.svelte";
   import { t } from "./i18n.svelte";
+  import { toMeasuringJpeg } from "./image";
+  import PhotosAround from "./PhotosAround.svelte";
   import Sheet from "./Sheet.svelte";
   import { whiskyTitle } from "./whisky";
 
@@ -12,7 +14,7 @@
   let { whisky, onsaved, onclose }: { whisky: WhiskyDetail; onsaved: (whisky: WhiskyDetail) => void; onclose: () => void } = $props();
 
   const POLL_MS = 3000;
-  const MAX_POLLS = 70; // a bit longer than the backend's 3-minute AI timeout
+  const MAX_POLLS = 160; // two AI calls of up to 3 minutes, and measuring photos on a small computer
 
   type Shape = Pick<BottleLook, "section" | "body_width" | "shoulder_height" | "neck_height" | "neck_width" | "shoulder_round">;
   const shape = (section: Shape["section"], body_width: number, shoulder_height: number, neck_height: number, neck_width: number, shoulder_round: number): Shape =>
@@ -40,6 +42,8 @@
   let saving = $state(false);
   let message = $state("");
   let link = $state("");
+  let way = $state<"around" | "">("");
+  let around = $state(false);
 
   function isPending(): boolean {
     return whisky.look_status === "pending";
@@ -56,8 +60,9 @@
   }
 
   /** Start one of the ways to a new bottle; the answer comes in the background. */
-  async function begin(work: () => Promise<WhiskyDetail>): Promise<void> {
+  async function begin(work: () => Promise<WhiskyDetail>, how: "around" | "" = ""): Promise<void> {
     message = "";
+    way = how;
     building = true;
     try {
       onsaved(await work());
@@ -75,6 +80,13 @@
     event.currentTarget.value = "";
     if (file) void begin(() => api.useProductPicture(whisky.id, file));
   }
+  /** Photos already uploaded; sent again as they are after the daily limit or a lost connection. */
+  let sent = new Map<File, string>();
+  const useAround = (photos: File[]) =>
+    begin(async () => {
+      for (const photo of photos) if (!sent.has(photo)) sent.set(photo, await api.uploadDraft(await toMeasuringJpeg(photo)));
+      return api.usePhotosAround(whisky.id, photos.map((photo) => sent.get(photo)!));
+    }, "around");
   const host = (url: string): string => {
     try {
       return new URL(url).hostname.replace(/^www\./, "");
@@ -95,7 +107,12 @@
         const fresh = await api.getWhisky(whisky.id);
         if (fresh.look_status === "pending" && polls < MAX_POLLS) return;
         building = false;
-        if (fresh.look_status === "ok") look = lookOf(fresh);
+        if (fresh.look_status !== "limit") sent = new Map(); // the backend has thrown them away
+        if (fresh.look_status === "ok") {
+          look = lookOf(fresh);
+          if (!look.model) message = t("around.better");
+          else around = false;
+        } else if (fresh.look_status === "failed" && way === "around") message = t("around.failed");
         else message = t(`look.status.${fresh.look_status === "limit" || fresh.look_status === "unavailable" ? fresh.look_status : "failed"}`);
         onsaved(fresh);
       } catch {
@@ -163,9 +180,21 @@
     </label>
     {#if look.model}
       {#if page}<p class="muted">{t("look.source")} <a href={page} target="_blank" rel="noopener noreferrer">{host(page)}</a></p>{/if}
-      <button type="button" onclick={() => change({ model: null })}>{t("look.withoutProduct")}</button>
+      <button type="button" onclick={() => change({ model: null })}>{t(look.model.around ? "around.without" : "look.withoutProduct")}</button>
     {/if}
   </fieldset>
+
+  {#if ai.enabled}
+    <fieldset disabled={building || saving}>
+      <legend>{t("around.title")}</legend>
+      {#if around}
+        <PhotosAround disabled={building || saving} onready={useAround} />
+      {:else}
+        <p class="muted">{t("around.hint")}</p>
+        <button type="button" onclick={() => (around = true)}>{t("around.start")}</button>
+      {/if}
+    </fieldset>
+  {/if}
 
   {#if !look.model}
   <fieldset disabled={building}>
@@ -189,7 +218,7 @@
     </div>
   </fieldset>
 
-  {#if !look.model}
+  {#if !look.model || look.model.around}
   <fieldset disabled={building}>
     <legend>{t("look.liquid")}</legend>
     <div class="chips">
@@ -202,7 +231,9 @@
       <input type="color" value={look.liquid} aria-label={t("look.liquid")} oninput={(event) => change({ liquid: event.currentTarget.value })} />
     </div>
   </fieldset>
+  {/if}
 
+  {#if !look.model}
   <fieldset disabled={building}>
     <legend>{t("look.cap")}</legend>
     <div class="chips">
@@ -214,6 +245,7 @@
   </fieldset>
   {/if}
 
+  {#if !look.model?.around}
   <fieldset disabled={building}>
     <legend>{t("look.label")}</legend>
     {#if !look.model}
@@ -230,6 +262,7 @@
       {/if}
     {/each}
   </fieldset>
+  {/if}
 
   <div class="actions">
     <button onclick={() => (look = tidyLook(DEFAULT_LOOKS[whisky.type]))} disabled={building || saving}>{t("look.standard")}</button>

@@ -70,6 +70,8 @@ export interface Crop {
 export interface BottleModel {
   /** Its picture, see `skinUrl`. */
   skin: string;
+  /** The picture shows labels and cap all around the bottle (from the user's photos), not its front. */
+  around: boolean;
   /** The page the picture comes from, "" = the user's own file. */
   source: string;
   /** Half widths from the floor to the top at even steps, as fractions of the height. */
@@ -559,6 +561,8 @@ export const api = {
   requestLook: (id: number) => send<WhiskyDetail>("POST", `api/whiskies/${id}/look`),
   /** Use a product picture: 422 no_product_picture when it does not show one bottle alone. */
   useProductLink: (id: number, url: string) => send<WhiskyDetail>("POST", `api/whiskies/${id}/product-link`, { url }),
+  /** 8 to 12 photos taken while turning the bottle, as drafts, the front first. */
+  usePhotosAround: (id: number, drafts: string[]) => send<WhiskyDetail>("POST", `api/whiskies/${id}/photos-around`, { drafts }),
   useProductPicture: (id: number, file: Blob) =>
     request<WhiskyDetail>(`api/whiskies/${id}/product-picture`, { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } }),
   /** Set by hand; null = back to the default for its type. */

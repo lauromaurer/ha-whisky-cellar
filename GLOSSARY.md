@@ -129,6 +129,10 @@ _Avoid_: Model, mesh, 3D file
 A picture of the Whisky's bottle alone before a plain background, from the web or given by the user. Shape and surface of the 3D bottle are taken from it (ADR 0007).
 _Avoid_: Foto, photo (that is the user's own Front or Back)
 
+**Rundum-Fotos / Photos around** (code: `look.model.around`):
+Eight to twelve photos of one bottle, taken while turning it. Shape and labels of the 3D bottle are measured from them (ADR 0008); they are not kept.
+_Avoid_: Scan, 360°
+
 **Vorderseite / Front**, **Rückseite / Back**:
 The two photos of a Bottle taken during Capture. They are read by the AI and appear as labels on the 3D bottle.
 _Avoid_: Bild, picture, image

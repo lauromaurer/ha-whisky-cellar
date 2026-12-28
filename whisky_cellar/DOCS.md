@@ -20,6 +20,11 @@ A step-by-step guide is in the
   and label from it. If none fits, the bottle is built from your front photo (and back photo if you
   have one). That is two to three AI calls per whisky, on top of reading the labels. Home Assistant's
   AI cannot search the web, so there the photos are used (one call).
+- **Photograph all around** (under **Adjust 3D bottle**): for whiskies without a product picture. Put the
+  bottle on a table in even light. Hold the phone upright, level with the middle of the bottle, with some
+  distance (2x zoom helps), and take 8 to 12 photos from the same place, front first, turning the bottle by
+  an eighth each time in the same direction. Building takes one to three minutes and two AI calls, with
+  either AI. It does not work for square bottles.
 - **Adjust 3D bottle**: use a product picture of your own, as a link or a file (one bottle without its
   box, straight from the front, before a plain background), or correct the look by hand. Some shops
   turn the app away; saving their picture and choosing the file always works.

@@ -139,7 +139,7 @@ def _alike(a: Cutout, b: Cutout) -> bool:
     return bool(sum(abs(x - y) for x, y in zip(*small, strict=True)) < 14 * len(small[0]))
 
 
-def _box(value: Any) -> Box | None:
+def box_of(value: Any) -> Box | None:
     numbers = [float(n.replace(",", ".")) for n in re.findall(r"\d+(?:\.\d+)?", str(value or ""))]
     if len(numbers) != 4:
         return None
@@ -147,7 +147,13 @@ def _box(value: Any) -> Box | None:
     return (left, top, right, bottom) if right - left > 0.03 and bottom - top > 0.01 else None
 
 
-def _neck(outline: list[float], cap: float) -> tuple[float, float, float]:
+def cap_of(answer: dict[str, Any]) -> float:
+    """Lower edge of the closure, as a fraction from the top."""
+    match = re.search(r"\d+(?:[.,]\d+)?", str(answer.get("cap_bottom") or ""))
+    return min(0.45, max(0.02, float(match.group().replace(",", ".")) / 100 if match else _USUAL_CAP))
+
+
+def neck_of(outline: list[float], cap: float) -> tuple[float, float, float]:
     """Heights of shoulder and neck, and half the neck's width, read from the outline."""
     last = len(outline) - 1
     body = max(outline)
@@ -162,12 +168,10 @@ def _neck(outline: list[float], cap: float) -> tuple[float, float, float]:
 def build_model(labels: LabelStore, candidate: Candidate, answer: dict[str, Any]) -> BottleLook:
     """The look with its model; an empty `answer` (no AI) still gives a good bottle."""
     cutout = candidate.cutout
-    boxes = [box for i in range(1, MAX_LABELS + 1) if (box := _box(answer.get(f"label_{i}")))]
-    match = re.search(r"\d+(?:[.,]\d+)?", str(answer.get("cap_bottom") or ""))
-    cap = float(match.group().replace(",", ".")) / 100 if match else _USUAL_CAP
-    cap = min(0.45, max(0.02, cap))
+    boxes = [box for i in range(1, MAX_LABELS + 1) if (box := box_of(answer.get(f"label_{i}")))]
+    cap = cap_of(answer)
     skin = make_skin(cutout, boxes, cap)
-    shoulder, neck, half = _neck(cutout.outline, 1 - cap)
+    shoulder, neck, half = neck_of(cutout.outline, 1 - cap)
     fill = skin.fill or min(neck + 0.3 * (1 - cap - neck), 0.95)
     if skin.fill is None and not answer.get("glass"):
         answer = answer | {"glass": "green"}  # nothing amber to see: the glass is dark

@@ -15,10 +15,12 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.ai import AiService
 from app.db import Database
 from app.labels import InvalidLabel, LabelStore
+from app.around import MAX_PHOTOS, MIN_PHOTOS
 from app.cutout import NoBottle, cut_out
 from app.look import SKIN_PATTERN, BottleLook, LookOutcome, build_look
 from app.product import Candidate, candidates_from, find_product, use_picture
 from app.profile import Profile, ProfileDraft, ProfileOutcome, write_profile
+from app.turntable import build_around
 from app.webpics import MAX_PICTURE_BYTES, Web
 
 logger = logging.getLogger(__name__)
@@ -74,6 +76,11 @@ class WhiskyCreate(WhiskyFields):
 
 class ProductLink(BaseModel):
     url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2000)]
+
+
+class PhotosAround(BaseModel):
+    # Draft names from POST /api/labels/drafts, in the order they were taken, the front first.
+    drafts: list[str] = Field(min_length=MIN_PHOTOS, max_length=MAX_PHOTOS)
 
 
 class OpenBottle(BaseModel):
@@ -586,6 +593,24 @@ def build_router(db: Database, labels: LabelStore, ai: AiService, web: Web) -> A
         except NoBottle as err:
             raise HTTPException(422, "no_product_picture") from err
         return use(whisky_id, Candidate("", cutout), tasks)
+
+    @router.post("/{whisky_id}/photos-around", status_code=202)
+    def photos_around_route(whisky_id: int, body: PhotosAround, tasks: BackgroundTasks) -> WhiskyDetail:
+        """Build the 3D look from photos taken while turning the bottle (two AI calls)."""
+        if not all(labels.is_draft(name) for name in body.drafts):
+            raise HTTPException(422, "unknown draft")
+
+        async def build(whisky: dict[str, Any], files: tuple[str | None, str | None]) -> LookOutcome:
+            photos = [labels.path(name).read_bytes() for name in body.drafts]
+            outcome = await build_around(ai, labels, photos)
+            if outcome.status in ("ok", "failed"):  # after the daily limit the same photos can be sent again
+                for name in body.drafts:
+                    labels.delete(name)
+            return outcome
+
+        with db.connect() as conn:
+            _found(conn, whisky_id)
+            return start_look(conn, whisky_id, tasks, build)
 
     @router.get("/skins/{name}")
     def skin_route(name: str) -> FileResponse:

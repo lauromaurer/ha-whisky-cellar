@@ -1,7 +1,7 @@
 // One bottle as three.js meshes, built from its BottleLook: glass, whisky, labels and cap.
 import {
   BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
-  MeshStandardMaterial, ShaderMaterial, UniformsLib, UniformsUtils, type Material, type Texture,
+  MeshStandardMaterial, NoColorSpace, ShaderMaterial, UniformsLib, UniformsUtils, type Material, type Texture,
 } from "three";
 import type { BottleLook } from "./api";
 import { skinMaterial } from "./bottleSkin";
@@ -238,6 +238,8 @@ export class BottleMesh {
   private shown = [-1, 0, 0];
   /** The surface made from the product picture: far wall and near wall. */
   private readonly skins: Mesh<BufferGeometry, ShaderMaterial>[] = [];
+  /** The picture from photos all around, instead of skins. */
+  private around: Texture | null = null;
 
   /** `columns` = how finely round parts are cut. */
   constructor(readonly look: BottleLook, private readonly columns: number) {
@@ -258,6 +260,8 @@ export class BottleMesh {
     this.marks = ["#3a1c08", "#ffc870"].map((color, i) =>
       this.add(new BufferGeometry(), markMaterial(color, i ? 1 : 0.55), 7 + i),
     );
+    // Photos from all around show the real cap and labels.
+    if (look.model?.around) return;
     this.buildCap();
     this.buildPaper();
   }
@@ -300,11 +304,12 @@ export class BottleMesh {
 
   /** The picture on the front. */
   get picture(): Texture | null {
-    return this.skins[1]?.material.uniforms.skin.value ?? this.labels.front?.material.map ?? null;
+    return this.around ?? this.skins[1]?.material.uniforms.skin.value ?? this.labels.front?.material.map ?? null;
   }
 
   /** Put a picture on a side; null takes it off. The texture stays with whoever made it. */
   setLabel(side: Side, texture: Texture | null): void {
+    if (this.look.model?.around) return;
     const old = this.labels[side];
     if (!texture) {
       if (old) old.visible = false;
@@ -329,7 +334,8 @@ export class BottleMesh {
 
   /** Dress the bottle in its product picture (needs `look.model`). The texture stays with whoever made it. */
   setSkin(skin: Texture): void {
-    if (this.skins.length || !this.look.model) return;
+    if (this.skins.length || this.around || !this.look.model) return;
+    if (this.look.model.around) return this.wrapAround(skin);
     const shell = this.own(surface(rings(outline(this.look), (h) => cornerAt(this.look, h)), this.columns));
     this.skins.push(this.add(shell, skinMaterial(this.look, skin, true), 1), this.add(shell, skinMaterial(this.look, skin, false), 4));
     const back = this.labels.back;
@@ -341,6 +347,29 @@ export class BottleMesh {
     const [fraction, lean, line] = this.shown;
     this.shown = [-1, 0, 0];
     this.setLevel(fraction, lean, line === 1);
+  }
+
+  /** Labels and cap from photos all around, on the drawn glass. The file holds them and, beside, where they are. */
+  private wrapAround(skin: Texture): void {
+    this.around = skin;
+    const half = (offset: number, colours: boolean): Texture => {
+      const part = this.own(skin.clone());
+      part.repeat.set(0.5, 1);
+      part.offset.set(offset, 0);
+      part.colorSpace = colours ? skin.colorSpace : NoColorSpace;
+      part.needsUpdate = true;
+      return part;
+    };
+    const [map, alphaMap] = [half(0, true), half(0.5, false)];
+    const profile = outline(this.look).map(([radius, height]): [number, number] => [radius + 0.0028, height]);
+    const shell = surface(rings(profile, circle), this.columns);
+    this.add(shell, new MeshStandardMaterial({ map, alphaMap, alphaTest: 0.5, roughness: 0.65, envMapIntensity: 0.8 }), 0);
+    // The unprinted side, seen through the empty bottle.
+    this.add(
+      shell,
+      new MeshStandardMaterial({ color: this.look.label_colour, alphaMap, side: BackSide, transparent: true, opacity: 0.22, roughness: 1, depthWrite: false }),
+      0,
+    );
   }
 
   dispose(): void {

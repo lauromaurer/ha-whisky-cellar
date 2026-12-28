@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0b4 (beta)
+
+- "Photograph all around": for whiskies without a product picture, take 8 photos while turning the bottle.
+  The app measures its shape, joins the labels around the whole bottle and evens out the light. You find it
+  under "Adjust 3D bottle". It works for round bottles and also with Home Assistant's own AI
+- The bottle can now show its real back label
+
 ## 0.1.0b3 (beta)
 
 - 3D bottles that look like the real ones: the app searches the web for the whisky's product picture and

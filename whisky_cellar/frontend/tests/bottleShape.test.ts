@@ -125,7 +125,7 @@ test("keys: 1 % without a step, 10 % by page, the ends, and never beyond", () =>
 
 test("a bottle measured from its product picture uses that outline and level", () => {
   const measured = Array.from({ length: 121 }, (_, i) => (i < 80 ? 0.15 : 0.05));
-  const look = { ...DEFAULT_LOOKS.bourbon, model: { skin: "skin-0123456789abcdef.jpg", source: "", outline: measured, fill: 0.75, cap: 0.85 } };
+  const look = { ...DEFAULT_LOOKS.bourbon, model: { skin: "skin-0123456789abcdef.jpg", around: false, source: "", outline: measured, fill: 0.75, cap: 0.85 } };
 
   assert.equal(radiusAt(look, 0.3), 0.15);
   assert.equal(radiusAt(look, 0.9), 0.05);

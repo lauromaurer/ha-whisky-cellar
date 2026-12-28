@@ -55,6 +55,7 @@ class BottleModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     skin: str = Field(pattern=SKIN_PATTERN)  # file in the labels folder
+    around: bool = False  # the skin shows labels and cap all around (around.py), not the front (cutout.py)
     source: str = Field(max_length=2000)  # the page it comes from, "" = the user's own file
     outline: list[HalfWidth] = Field(min_length=20, max_length=400)  # half widths from the floor to the top
     fill: float = Field(ge=0.2, le=0.97)  # height of the whisky in a full bottle

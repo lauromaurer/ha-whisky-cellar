@@ -4,7 +4,7 @@ Keep track of your whiskies inside Home Assistant: what you have, **how full eac
 **where it stands**, how it **tasted**, and **which whisky fits this evening**. Made for a
 wall-mounted tablet and the phone in your pocket, in German and English.
 
-> Status: **0.1.0b3**, beta. Expect changes, and make a backup before updating.
+> Status: **0.1.0b4**, beta. Expect changes, and make a backup before updating.
 
 <p align="center"><img src="docs/screenshots/overview.png" width="700" alt="The overview: bottles on a bar to swipe through in 3D, with filters"></p>
 <p align="center">
@@ -81,8 +81,14 @@ capture**: photos and quantities now, checking later in **To check**.
 
 Each whisky's page shows its bottle in 3D. When you add a whisky, the AI
 searches the web for its product picture and the app takes shape, glass and label from it. If none fits,
-the bottle is built from your photos. Some shops turn the app away; then save the picture from their page
-and choose it under **Adjust 3D bottle**, where you can also paste a link or correct the look by hand.
+the bottle is built from your photo of the front, which is less exact. **Adjust 3D bottle** has better ways:
+
+- **Photograph all around**: put the bottle on a table and take 8 photos from the same place, turning it by
+  an eighth each time. The app rebuilds the shape and the labels all around. For round bottles.
+- **Product picture**: some shops turn the app away; save the picture from their page and choose the file,
+  or paste a link.
+- Correct the look by hand.
+
 Without photos or AI, the bottle has the default shape for its type.
 
 ### 6. Put bottles in their place
@@ -150,6 +156,8 @@ administrators. Make a Home Assistant backup before updating, as with any app.
   picture (Anthropic charges up to three searches, about 1 US cent each, plus tokens), choosing the picture,
   and, if none fits, building it from your photos. Without an own Anthropic key there is no web search
   and it is one call.
+- Building a bottle from photos all around it takes **two AI calls**. The photos are deleted afterwards; only
+  the unrolled labels are kept.
 - For the product picture the app itself loads up to eight web pages found by the search. Those sites see
   your internet address, as if you had opened them in a browser. The picture stays in your Home Assistant.
   The 3D bottle itself is drawn by your browser and costs nothing.
